@@ -63,7 +63,7 @@
           <div class="col">
             <div class="pilot-image-container">
               <div class="pilot-image-border">
-                <img :src="pilotPortrait" class="portrait" />
+                <img :src="pilotPortrait" class="portrait" @error="useFallbackImage($event, (pilot.img && (pilot.img.cloud_portrait || pilot.img.portrait)))" />
               </div>
             </div>
           </div>
@@ -78,7 +78,7 @@
             </div>
             <div style="width:100%">
               BIOMETRIC RECORD VALID [[{{ randomNumber(14, 22) }}PB]]<br />
-              OHM C//{{ timeStamp(pilot.save.lastModified) }}
+              OHM C//{{ timeStamp(pilot.save ? pilot.save.lastModified : Date.now()) }}
             </div>
           </div>
         </div>
@@ -148,7 +148,7 @@ import wallflowerData from '@/assets/LCPs/wallflower-data-2.0.5'
 /*Append the datasets within computed if your LCP has new items.
 EX:
 pilotGear() {
-  return [...lancerData.pilot_gear, ...wallflowerData.pilot_gear]
+  return [...(lancerData.pilot_gear || []), ...(wallflowerData.pilot_gear || [])]
 },
 */
 
@@ -190,25 +190,55 @@ export default {
       return `/mechs/${this.pilot.callsign.toUpperCase()}.webp`
     },
     pilotGear() {
-      return [...lancerData.pilot_gear, ...dustgraveData.pilot_gear, ...sotwData.pilot_gear, ...ssmrData.pilot_gear]
+      return [...(lancerData.pilot_gear || []), ...(dustgraveData.pilot_gear || []), ...(sotwData.pilot_gear || []), ...(ssmrData.pilot_gear || [])]
+    },
+    // Data embedded in the COMP/CON export itself. Used as a fallback so pilots
+    // using homebrew/LCP content still render without importing that LCP.
+    exportMechs() {
+      return Array.isArray(this.pilot.mechs) ? this.pilot.mechs : []
+    },
+    exportSystems() {
+      const out = []
+      this.exportMechs.forEach((mech) => (mech.loadouts || []).forEach((loadout) => {
+        [...(loadout.systems || []), ...(loadout.integratedSystems || [])].forEach((sys) => { if (sys && sys.data) out.push(sys.data) })
+      }))
+      const special = this.pilot.special_equipment?.MechSystems || []
+      return [...out, ...special]
+    },
+    exportWeapons() {
+      const out = []
+      this.exportMechs.forEach((mech) => (mech.loadouts || []).forEach((loadout) => {
+        const mounts = [...(loadout.mounts || []), ...(loadout.integratedMounts || []), loadout.improved_armament, loadout.integratedWeapon, loadout.superheavy_mounting]
+        mounts.forEach((mount) => {
+          if (!mount) return
+          ;[...(mount.slots || []), ...(mount.extra || [])].forEach((slot) => {
+            if (slot && slot.weapon && slot.weapon.data) out.push(slot.weapon.data)
+          })
+        })
+      }))
+      const special = this.pilot.special_equipment?.MechWeapons || []
+      return [...out, ...special]
+    },
+    exportFrames() {
+      return this.exportMechs.map((mech) => mech.frameData).filter(Boolean)
     },
     mechWeapons() {
-      return [...lancerData.weapons, ...ktbData.weapons, ...nrfawData.weapons, ...longrimData.weapons, ...dustgraveData.weapons, ...osrData.weapons, ...owsData.weapons, ...sotwData.weapons, ...ssmrData.weapons]
+      return [...(lancerData.weapons || []), ...(ktbData.weapons || []), ...(nrfawData.weapons || []), ...(longrimData.weapons || []), ...(dustgraveData.weapons || []), ...(osrData.weapons || []), ...(owsData.weapons || []), ...(sotwData.weapons || []), ...(ssmrData.weapons || []), ...this.exportWeapons]
     },
     mechSystems() {
-      return [...lancerData.systems, ...ktbData.systems, ...nrfawData.systems, ...longrimData.systems, ...dustgraveData.systems, ...osrData.systems, ...owsData.systems, ...sotwData.systems, ...ssmrData.systems]
+      return [...(lancerData.systems || []), ...(ktbData.systems || []), ...(nrfawData.systems || []), ...(longrimData.systems || []), ...(dustgraveData.systems || []), ...(osrData.systems || []), ...(owsData.systems || []), ...(sotwData.systems || []), ...(ssmrData.systems || []), ...this.exportSystems]
     },
     talents() {
-      return [...lancerData.talents, ...ktbData.talents, ...nrfawData.talents, ...longrimData.talents, ...dustgraveData.talents, ...osrData.talents, ...ssmrData.talents]
+      return [...(lancerData.talents || []), ...(ktbData.talents || []), ...(nrfawData.talents || []), ...(longrimData.talents || []), ...(dustgraveData.talents || []), ...(osrData.talents || []), ...(ssmrData.talents || []), ...(this.pilot.talents || []).map((t) => t.data).filter(Boolean)]
     },
     skills() {
-      return [...lancerData.skills]    
+      return [...(lancerData.skills || [])]    
     },
     bonds() {
-      return [...ktbData.bonds, ...sotwData.bonds]
+      return [...(ktbData.bonds || []), ...(sotwData.bonds || [])]
     },
     frames() {
-      return [...lancerData.frames, ...ktbData.frames, ...nrfawData.frames, ...longrimData.frames, ...dustgraveData.frames, ...osrData.frames, ...owsData.frames, ...sotwData.frames, ...ssmrData.frames]
+      return [...(lancerData.frames || []), ...(ktbData.frames || []), ...(nrfawData.frames || []), ...(longrimData.frames || []), ...(dustgraveData.frames || []), ...(osrData.frames || []), ...(owsData.frames || []), ...(sotwData.frames || []), ...(ssmrData.frames || []), ...this.exportFrames]
     },
     mechManufacturerIcon() {
       if (this.activeMech.manufacturer)
@@ -248,6 +278,14 @@ export default {
     this.getBond();
   },
   methods: {
+    useFallbackImage(event, url) {
+      // Local image missing: swap to the image linked in the COMP/CON export (once).
+      const img = event.target
+      if (url && !img.dataset.fallback) {
+        img.dataset.fallback = "1"
+        img.src = url
+      }
+    },
     getBond() {
       this.bond = this.bonds.find((obj) => {
         return obj.id === this.pilot.bondId
@@ -255,7 +293,7 @@ export default {
     },
     getActiveMech() {
       const activeMechID = this.pilot.favorite_mech
-      const mech = this.pilot.mechs.find((obj) => {
+      const mech = (this.pilot.mechs || []).find((obj) => {
         return obj.id === activeMechID
       })
 
@@ -264,7 +302,7 @@ export default {
       }
       else {
         // default to missing frame in case pilot has no mechs
-        this.pilot.mechs[0] ? this.activeMech = this.pilot.mechs[0] : lancerData.frames.find((obj) => { return obj.id === 'missing_frame' })
+        this.activeMech = (this.pilot.mechs && this.pilot.mechs[0]) || { name: 'NO MECH REGISTERED', frame: '', loadouts: [], noMech: true }
       }
 
       let frame = this.frames.find((obj) => {
@@ -277,7 +315,13 @@ export default {
       this.activeMech.frame_description = frame.description
       this.activeMech.frame_name = frame.name
       this.activeMech.manufacturer = frame.source
-      this.activeMech.mechtype = frame.mechtype.join(' // ')
+      this.activeMech.frame_name = frame.name || 'UNKNOWN FRAME'
+      this.activeMech.manufacturer = frame.source || 'UNKNOWN'
+      this.activeMech.mechtype = (frame.mechtype || []).join(' // ')
+      if (this.activeMech.noMech) {
+        this.activeMech.frame_name = 'NONE'
+        this.activeMech.manufacturer = 'N/A'
+      }
     },
     getHistory() {
       if (this.pilot.history === "") {
@@ -299,12 +343,12 @@ export default {
       return response;
     },
     getSkill(skill) {
-      let sk = this.skills.find((x) => x.id == skill.id);
-      return sk.name + " +" + (skill.rank * 2)
+      let sk = this.skills.find((x) => x.id == skill.id) || skill.data || skill;
+      return (sk.name || skill.id || "UNKNOWN SKILL") + " +" + (skill.rank * 2)
     },
     getTalent(id, value) {
       let talent = this.talents.find((x) => x.id == id);
-      let response = talent.name + " "
+      let response = (talent ? talent.name : id) + " "
 
       for (let i = 0; i < value; i++) {
         response += "I"
@@ -313,6 +357,10 @@ export default {
     },
     getLicense(id, value) {
       let frame = this.frames.find((x) => x.id == id);
+      if (!frame) {
+        const license = (this.pilot.licenses || []).find((x) => x.id == id)
+        frame = license?.stub || { source: "", name: id }
+      }
       let response = frame.source + " " + frame.name + " "
 
       for (let i = 0; i < value; i++) {
@@ -321,7 +369,7 @@ export default {
       return response;
     },
     capitalize(str) {
-      return str.split(' ').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+      return String(str || '').split(' ').map(word => word ? word[0].toUpperCase() + word.slice(1) : word).join(' ');
     },
     reverse(str) {
       const words = str.split(' ')
@@ -363,6 +411,7 @@ export default {
       })
     },
     mechModal() {
+      if (this.activeMech.noMech) return
       this.$oruga.modal.open({
         component: MechModal,
         custom: true,

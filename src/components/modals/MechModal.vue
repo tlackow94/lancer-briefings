@@ -58,7 +58,7 @@
       </div>
     </div>
     <div class="mech">
-      <img :src="mechPortrait" class="portrait">
+      <img :src="mechPortrait" class="portrait" @error="useFallbackImage($event, ((mech.img && (mech.img.cloud_portrait || mech.img.portrait)) || (mech.frameData && mech.frameData.image_url)))">
     </div>
   </div>
 </template>
@@ -123,6 +123,14 @@ export default {
     },
   },
   methods: {
+    useFallbackImage(event, url) {
+      // Local image missing: swap to the image linked in the COMP/CON export (once).
+      const img = event.target
+      if (url && !img.dataset.fallback) {
+        img.dataset.fallback = "1"
+        img.src = url
+      }
+    },
     getActiveLoadout() {
       const activeLoadoutIdx = this.mech.active_loadout_index
       this.activeLoadout = this.mech.loadouts[activeLoadoutIdx]

@@ -20,7 +20,7 @@
 			<div class="rhombus-back">&nbsp;</div>
 		</div>
 		<div class="pilot">
-			<img :src="pilotPortrait" class="portrait" />
+			<img :src="pilotPortrait" class="portrait" @error="useFallbackImage($event, (pilot.img && (pilot.img.cloud_portrait || pilot.img.portrait)))" />
 		</div>
 	</div>
 </template>
@@ -53,6 +53,14 @@ export default {
     },
 	},
 	methods: {
+    useFallbackImage(event, url) {
+      // Local image missing: swap to the image linked in the COMP/CON export (once).
+      const img = event.target
+      if (url && !img.dataset.fallback) {
+        img.dataset.fallback = "1"
+        img.src = url
+      }
+    },
 		getHistory(){
 			if (this.pilot.history === ""){
 				return `<p> <h2> [ERR: REDACTED] </h2> </p>`

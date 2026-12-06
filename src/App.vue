@@ -126,7 +126,7 @@ export default {
 					...pilotFromVue,
 				};
 				this.pilots = [...this.pilots, pilot];
-				pilot.bond.clocks.forEach(content => {
+				((pilot.bond && pilot.bond.clocks) || []).forEach(content => {
 					let clock = {};
 					clock["type"] = `Pilot Project // ${pilot.callsign}`;
 					clock["result"] = "";
@@ -138,7 +138,7 @@ export default {
 					this.clocks = [...this.clocks, clock];
 				});
 
-				pilot.reserves.forEach(content => {
+				(pilot.reserves || []).forEach(content => {
 					let reserve = {};
 					reserve["type"] = content.type;
 					reserve["name"] = content.name;
